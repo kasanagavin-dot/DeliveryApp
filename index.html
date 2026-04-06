@@ -1,0 +1,454 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Delivery App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: linear-gradient(
+          135deg,
+          #4f8bff 0%,
+          #8ab5ff 50%,
+          #b7dfff 100%
+        );
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .container {
+        width: min(760px, 100%);
+        background: linear-gradient(
+          180deg,
+          #ffffff 0%,
+          #f0f7ff 60%,
+          #eaf2ff 100%
+        );
+        border: 2px solid rgba(33, 114, 255, 0.25);
+        border-radius: 20px;
+        box-shadow: 0 18px 36px rgba(28, 75, 149, 0.2);
+        padding: 28px;
+      }
+
+      h2,
+      h3,
+      h4 {
+        margin-top: 0;
+        color: #1b3e8c;
+      }
+
+      h2 {
+        font-size: 2rem;
+        letter-spacing: 0.5px;
+        text-align: center;
+        margin-bottom: 12px;
+      }
+
+      input,
+      button,
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px 14px;
+        margin: 8px 0;
+        border: 1px solid #aac4ee;
+        border-radius: 12px;
+        font-size: 1rem;
+        background: #ffffff;
+      }
+
+      button {
+        background: linear-gradient(90deg, #1c6fff 0%, #3ea1ff 100%);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        cursor: pointer;
+        font-weight: 700;
+        box-shadow: 0 8px 18px rgba(26, 104, 207, 0.35);
+        transition:
+          transform 0.15s ease,
+          filter 0.15s ease;
+      }
+
+      button:hover {
+        opacity: 0.95;
+      }
+
+      #cartList {
+        margin-bottom: 10px;
+        line-height: 1.5;
+      }
+
+      .group {
+        margin-bottom: 18px;
+      }
+
+      .cart-card {
+        background: #f8fbff;
+        border: 1px solid #d8e5ff;
+        border-radius: 12px;
+        padding: 14px 16px;
+      }
+
+      .cart-card h3 {
+        margin-bottom: 10px;
+      }
+
+      .cart-card ul {
+        list-style: none;
+        padding-left: 0;
+        margin: 0 0 12px;
+      }
+
+      .cart-card li {
+        margin-bottom: 6px;
+        padding: 8px 10px;
+        background: white;
+        border-radius: 8px;
+        border: 1px solid #e3ecff;
+      }
+
+      .instructions {
+        background: #f6f9ff;
+        border: 1px solid #dbe8ff;
+        border-radius: 10px;
+        padding: 12px;
+        color: #334e7b;
+        font-size: 0.95rem;
+      }
+
+      .button-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2 id="appTitle" style="cursor: pointer" onclick="handleTitleTap()">
+        Delivery App
+      </h2>
+
+      <div class="group" id="authSection">
+        <!-- Auth UI will be inserted here -->
+      </div>
+
+      <div id="orderSection" style="display: none">
+        <div class="group">
+          <p>
+            Logged in as: <strong id="userEmail"></strong>
+            <button onclick="logout()">Logout</button>
+          </p>
+        </div>
+        <div class="group">
+          <input id="name" placeholder="Your Name" required />
+          <input id="phone" placeholder="Phone Number" required />
+          <input id="address" placeholder="Delivery Address" required />
+        </div>
+
+        <div class="group cart-card">
+          <h3>Cart</h3>
+          <ul id="cartList"></ul>
+          <h4>Total: UGX <span id="total">0</span></h4>
+
+          <div class="button-row">
+            <button onclick="addItem('Burger', 10000)">Add Burger</button>
+            <button onclick="addItem('Pizza', 15000)">Add Pizza</button>
+          </div>
+
+          <button onclick="placeOrder()">Submit Order</button>
+        </div>
+
+        <div class="group cart-card">
+          <h3>Recent Orders</h3>
+          <button onclick="loadOrders()">Refresh Orders</button>
+          <div id="recentOrders"><em>Loading recent orders...</em></div>
+        </div>
+
+        <div class="group">
+          <button onclick="requestPinLocation()">
+            Send PIN Location via WhatsApp
+          </button>
+        </div>
+
+        <p class="instructions">
+          Tip: To share your exact delivery location via WhatsApp:
+          <br />1. Tap the button above to open the chat. <br />2. In WhatsApp,
+          tap attach (📎) and choose Location. <br />3. Drop a pin on the map
+          and tap Send. <br />4. Copy the shared location link or coordinates
+          and paste into the Address field. <br />5. Then click Submit Order.
+        </p>
+      </div>
+    </div>
+
+    <!-- Firebase modules -->
+    <script type="module">
+      import { db, auth } from "./firebase.js";
+      import {
+        collection,
+        addDoc,
+        getDocs,
+        query,
+        orderBy,
+        where,
+      } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
+      import {
+        onAuthStateChanged,
+        signInWithEmailAndPassword,
+        signOut,
+        createUserWithEmailAndPassword,
+      } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js";
+
+      // GLOBAL for cart
+      window.cart = [];
+      window.total = 0;
+      window.db = db;
+      window.currentUser = null;
+
+      // Auth state
+      onAuthStateChanged(auth, (user) => {
+        window.currentUser = user;
+        updateAuthUI();
+        loadOrders();
+      });
+
+      function updateAuthUI() {
+        const authDiv = document.getElementById("authSection");
+        const orderDiv = document.getElementById("orderSection");
+        const userEmail = document.getElementById("userEmail");
+        if (window.currentUser) {
+          authDiv.style.display = "none";
+          orderDiv.style.display = "block";
+          userEmail.textContent = window.currentUser.email;
+        } else {
+          authDiv.style.display = "block";
+          orderDiv.style.display = "none";
+          authDiv.innerHTML = `
+            <h3>Login or Create Account</h3>
+            <input id="loginEmail" placeholder="Email" type="email" />
+            <input id="loginPassword" placeholder="Password" type="password" />
+            <button onclick="customerLogin()">Login</button>
+            <button onclick="customerSignUp()">Create Account</button>
+          `;
+        }
+      }
+
+      window.customerLogin = async function () {
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        if (!email || !password) return alert("Enter email and password");
+        try {
+          await signInWithEmailAndPassword(auth, email, password);
+          alert("Logged in successfully.");
+        } catch (err) {
+          alert("Login failed: " + err.message);
+        }
+      };
+
+      window.customerSignUp = async function () {
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        if (!email || !password) return alert("Enter email and password");
+        try {
+          await createUserWithEmailAndPassword(auth, email, password);
+          alert("Account created! You are now logged in.");
+        } catch (err) {
+          alert("Sign up failed: " + err.message);
+        }
+      };
+
+      window.logout = async function () {
+        await signOut(auth);
+      };
+      window.currentUser = null;
+
+      // Shop location (for future use)
+      const SHOP = { lat: 0.3476, lng: 32.5825 };
+
+      // Add item to cart
+      window.addItem = function (name, price) {
+        cart.push({ name, price });
+        total += price;
+        updateCartUI();
+      };
+
+      function updateCartUI() {
+        const list = document.getElementById("cartList");
+        list.innerHTML = "";
+
+        cart.forEach((item, index) => {
+          const li = document.createElement("li");
+
+          li.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span>${item.name} - UGX ${item.price}</span>
+        <span onclick="removeItem(${index})"
+              style="color:red; cursor:pointer; font-weight:bold; font-size:16px;">
+          ✖
+        </span>
+      </div>
+    `;
+
+          list.appendChild(li);
+        });
+
+        document.getElementById("total").innerText = total;
+      }
+
+      window.removeItem = function (index) {
+        total -= cart[index].price; // subtract price
+        cart.splice(index, 1); // remove item
+        updateCartUI(); // refresh UI
+      };
+
+      // Request PIN location via WhatsApp
+      window.requestPinLocation = function () {
+        const message = `📍 Hi, I need your exact delivery location.\n\n1) Open attach (📎) in WhatsApp.\n2) Choose Location.\n3) Drop a pin at your address.\n4) Send it, then copy the location link/coordinates.\n5) Paste into the Order Address field in the website.`;
+        window.open(
+          `https://wa.me/256770511821?text=${encodeURIComponent(message)}`,
+          "_blank",
+        );
+      };
+
+      // Load recent orders in index list
+      async function loadOrders() {
+        const list = document.getElementById("recentOrders");
+        list.innerHTML = "<em>Loading recent orders...</em>";
+
+        try {
+          let q;
+          if (window.currentUser) {
+            q = query(
+              collection(db, "orders"),
+              where("userId", "==", window.currentUser.uid),
+            );
+          } else {
+            q = query(collection(db, "orders"));
+          }
+          const snapshot = await getDocs(q);
+
+          if (snapshot.empty) {
+            list.innerHTML = "<em>No orders yet.</em>";
+            return;
+          }
+
+          const orders = snapshot.docs.map((docSnap) => ({
+            id: docSnap.id,
+            ...docSnap.data(),
+          }));
+
+          orders.sort((a, b) => {
+            const aTime = a.createdAt?.toDate
+              ? a.createdAt.toDate().getTime()
+              : new Date(a.createdAt).getTime();
+            const bTime = b.createdAt?.toDate
+              ? b.createdAt.toDate().getTime()
+              : new Date(b.createdAt).getTime();
+            return bTime - aTime;
+          });
+
+          list.innerHTML = "";
+          orders.forEach((order) => {
+            const orderDiv = document.createElement("div");
+            orderDiv.className = "cart-card";
+            orderDiv.style.marginBottom = "8px";
+            orderDiv.innerHTML = `
+              <strong>${order.name}</strong> (<small>${order.status || "pending"}</small>)<br>
+              Items: ${order.items?.join(", ") || "-"}<br>
+              Total: UGX ${order.total}<br>
+              Addr: ${order.address}<br>
+            `;
+            list.appendChild(orderDiv);
+          });
+        } catch (err) {
+          console.error("Failed to load orders:", err);
+          list.innerHTML = "<em>Cannot load orders. Check console.</em>";
+        }
+      }
+      window.loadOrders = loadOrders;
+
+      // Place order
+      window.placeOrder = async function () {
+        if (!window.currentUser) {
+          return alert("Please login first to place an order.");
+        }
+
+        const name = document.getElementById("name").value.trim();
+        const phone = document.getElementById("phone").value.trim();
+        const address = document.getElementById("address").value.trim();
+
+        if (!name || !phone || !address || cart.length === 0) {
+          return alert("Please fill all fields and add items to cart");
+        }
+
+        // Fixed delivery fee (since location via WhatsApp)
+        const fare = 5000;
+
+        // Save order to Firebase (non-blocking)
+        try {
+          await addDoc(collection(db, "orders"), {
+            name,
+            phone,
+            address,
+            items: cart.map((i) => i.name),
+            total,
+            delivery: fare,
+            status: "pending",
+            createdAt: new Date(),
+            userId: window.currentUser.uid,
+          });
+          console.log("✅ Order saved to Firebase");
+        } catch (err) {
+          console.warn("⚠️ Firebase save failed", err);
+        }
+
+        // WhatsApp - ALWAYS open (don't block on Firebase)
+        const message = `🛒 *NEW ORDER*
+
+👤 Name: ${name}
+📞 Phone: ${phone}
+📍 Address: ${address}
+
+🧾 Items: ${cart.map((i) => i.name).join(", ")}
+
+💰 Total: UGX ${total}
+🚚 Delivery: UGX ${fare}`;
+
+        window.open(
+          `https://wa.me/256770511821?text=${encodeURIComponent(message)}`,
+          "_blank",
+        );
+
+        alert("✅ Order placed! WhatsApp will open shortly.");
+
+        // Reset cart
+        cart = [];
+        total = 0;
+        updateCartUI();
+
+        // reload order list for visibility
+        loadOrders();
+      };
+
+      window.handleTitleTap = function () {
+        if (window.currentUser) {
+          document
+            .getElementById("orderSection")
+            .scrollIntoView({ behavior: "smooth" });
+          return;
+        }
+        alert("Please login or create an account first to view orders.");
+      };
+
+      // initial recent orders load
+      loadOrders();
+    </script>
+  </body>
+</html>

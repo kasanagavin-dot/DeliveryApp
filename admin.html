@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orders Dashboard</title>
+  <style>
+    :root {
+      --bg: #eef2ff;
+      --card: rgba(255, 255, 255, 0.95);
+      --primary: #1e3a8a;
+      --accent: #38bdf8;
+      --success: #16a34a;
+      --pending: #f97316;
+      --completed: #10b981;
+      --danger: #dc2626;
+      --surface: #f8fafc;
+      --shadow: 0 12px 24px rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+    }
+    * {box-sizing: border-box;}
+    body {
+      margin:0;
+      min-height:100vh;
+      font-family: "Inter", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      color: var(--text);
+      background: linear-gradient(140deg, #e0e7ff, #dbeafe 45%, #eff6ff 100%);
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+    .page { width:min(100%,960px); }
+    .header {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom: 1rem;
+    }
+    h1 { margin: 0; color: var(--primary); font-size: 1.9rem; }
+    .btn { border: none; border-radius: 10px; padding: 0.7rem 1.2rem; color: white; background: linear-gradient(90deg, #0ea5e9, #1d4ed8); cursor: pointer; font-weight: 700; }
+    .btn:hover { opacity:0.96; }
+    .card { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); border: 1px solid rgba(15, 23, 42, 0.09); padding: 1rem; margin-bottom: 1rem; }
+    #orders { display: grid; gap: 0.8rem; }
+    .order { border-radius: 12px; background: #ffffff; border: 1px solid #e2e8f0; padding: 0.85rem; color:#111827; }
+    .order strong { font-size: 1.02rem; }
+    .status { font-size:0.82rem; font-weight:700; padding-left:0.4rem; }
+    .status.pending { color: var(--pending);} .status.completed { color: var(--completed);} .status.cancelled { color: #9ca3af; }
+    .order .meta { margin-top:0.35rem; font-size:0.9rem; color:#475569; }
+    .order button { margin-top:0.5rem; border:none; background: linear-gradient(90deg, #16a34a, #0ea5e9); color:white; padding:0.4rem 0.7rem; border-radius:8px; cursor:pointer; }
+    .order button:hover { opacity:0.94; }
+    .small { color:#334155; font-size:0.9rem; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="header">
+      <h1>📦 Orders Dashboard</h1>
+      <button class="btn" onclick="logout()">Logout</button>
+    </div>
+    <div class="card">
+      <div class="small">Refresh to get latest orders from Firebase</div>
+      <button class="btn" style="width:100%; margin-top:.6rem; background: linear-gradient(90deg, #4ade80, #20c997);" onclick="loadOrders(ordersDiv, ordersStatus)">Refresh Orders</button>
+      <div id="ordersStatus" class="small" style="margin-top:0.5rem; color:#334155;">Idle</div>
+    </div>
+    <div class="card" id="orders">Loading orders...</div>
+  </main>
+
+  <script type="module">
+    import { db } from "./firebase.js";
+    import { protectPage, logout } from "./auth.js";
+    import { loadOrders, markDone } from "./orders.js";
+
+    const ordersDiv = document.getElementById("orders");
+    const ordersStatus = document.getElementById("ordersStatus");
+    window.ordersDiv = ordersDiv;
+    window.ordersStatus = ordersStatus;
+
+    protectPage();
+    loadOrders(ordersDiv, ordersStatus);
+
+    window.markDone = markDone;
+    window.logout = logout;
+    window.loadOrders = loadOrders;
+  </script>
+</body>
+</html>
